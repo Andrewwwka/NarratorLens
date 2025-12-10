@@ -1,86 +1,57 @@
-//
-//  ContentView.swift
-//  NarratorLens
-//
-//  Created by Andrew Althoff on 10/18/25.
-//
-
 import SwiftUI
-import CoreData
+import UIKit
+import AVFoundation
 
 struct ContentView: View {
-    @Environment(\.managedObjectContext) private var viewContext
-
-    @FetchRequest(
-        sortDescriptors: [NSSortDescriptor(keyPath: \Item.timestamp, ascending: true)],
-        animation: .default)
-    private var items: FetchedResults<Item>
-
-    var body: some View {
-        NavigationView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp!, formatter: itemFormatter)")
-                    } label: {
-                        Text(item.timestamp!, formatter: itemFormatter)
-                    }
-                }
-                .onDelete(perform: deleteItems)
+    @State private var inputImage: UIImage?
+    @State private var analysisResult: String = "Tap 'Analyze New Photo' to begin."
+    @State private var image: Image?
+    @State private var showingImagePicker = false
+    
+    private let narrator = Narrator()
+    
+    var body: some View { // <-- Starting brace for body
+        VStack {
+            Text("Narrator Lens")
+                .font(.largeTitle.bold())
+            
+            Text(analysisResult)
+                .foregroundColor(.secondary)
+                .padding(.bottom,20)
+            
+            image?
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 300)
+                .cornerRadius(10)
+            
+            Spacer()
+            
+            Button("Analyze New Photo") {
+                showingImagePicker = true
             }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-            Text("Select an item")
+            .buttonStyle(.borderedProminent)
+            .padding()
+        } // <-- Closing brace for VStack
+        .padding()
+        
+        .sheet(isPresented: $showingImagePicker){
+            ImagePicker(selectedImage: $inputImage)
         }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(context: viewContext)
-            newItem.timestamp = Date()
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
-            }
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            offsets.map { items[$0] }.forEach(viewContext.delete)
-
-            do {
-                try viewContext.save()
-            } catch {
-                // Replace this implementation with code to handle the error appropriately.
-                // fatalError() causes the application to generate a crash log and terminate. You should not use this function in a shipping application, although it may be useful during development.
-                let nsError = error as NSError
-                fatalError("Unresolved error \(nsError), \(nsError.userInfo)")
+        
+        .onChange(of: inputImage) { newImage in
+            guard let newImage = newImage else {return}
+            
+            self.image = Image(uiImage: newImage)
+            self.analysisResult = "Analyzing image..."
+            
+            analyzeImage(newImage) { result in
+               
+                DispatchQueue.main.async {
+                     self.analysisResult = result
+                     self.narrator.speak(result)
+                }
             }
         }
     }
-}
-
-private let itemFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.dateStyle = .short
-    formatter.timeStyle = .medium
-    return formatter
-}()
-
-#Preview {
-    ContentView().environment(\.managedObjectContext, PersistenceController.preview.container.viewContext)
 }
